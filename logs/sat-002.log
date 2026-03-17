@@ -1,0 +1,6 @@
+2026-03-01 12:00:01 ERROR "Telemetry link is incorrect"
+2026-03-01 12:00:05 WARN "Temperature belove zero"
+2026-03-01 12:00:10 INFO "Communication is lagging"
+2026-03-01 12:00:01 INFO "Communication is not lagging anymore"
+2026-03-01 12:00:05 WARN "Energy level is low"
+2026-03-01 12:00:10 ERROR "Energy shutted off"

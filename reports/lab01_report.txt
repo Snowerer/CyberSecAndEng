@@ -1,0 +1,7 @@
+6 ../logs/sat-001.log - number of log entries for sat-001
+6 ../logs/sat-002.log - number of log entries for sat-002
+1 - number of ERROR events for sat-001
+2 - number of ERROR events for sat-002
+2 - number of WARN events for sat-001
+2 - number of WARN events for sat-002
+
