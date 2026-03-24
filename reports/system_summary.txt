@@ -1,0 +1,4 @@
+Total log entries: 20
+Total ERROR events: 4
+Total WARN events: 6
+Total INFO events: 10
