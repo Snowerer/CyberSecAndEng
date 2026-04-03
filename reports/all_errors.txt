@@ -1,0 +1,4 @@
+2026-03-01 12:00:10 ERROR "Communication timeout"
+2026-03-01 12:00:10 ERROR "Communication timeout"
+2026-03-01 12:00:01 ERROR "Telemetry link is incorrect"
+2026-03-01 12:00:25 ERROR "Energy shutted off"
