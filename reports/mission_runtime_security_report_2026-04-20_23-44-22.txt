@@ -1,0 +1,10 @@
+MISSION RUNTIME SECURITY REPORT
+Generated at: 2026-04-20_23-44-22
+Processed log files: 6
+Active processes: 44
+Unauthorized processes: 2
+High CPU processes: 1
+ERROR entries: 27
+Most unstable log: sat-002.log
+Top CPU process: yes
+Incident classification: CRITICAL
