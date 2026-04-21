@@ -1,0 +1,7 @@
+PATTERN REPORT: INFO
+sat-001.log: 106
+sat-002.log: 103
+sat-003.log: 130
+sat-004-backup.log: 4
+sat-004.log: 4
+sat-005.log: 2
