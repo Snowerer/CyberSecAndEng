@@ -1,0 +1,19 @@
+=== MISSION NETWORK SECURITY REPORT ===
+TIME: 2026-04-21 12:45:41
+
+[NETWORK STATE]
+LISTENING SERVICES: 18
+ESTABLISHED CONNECTIONS: 14
+UNEXPECTED EXPOSED PORTS: 2
+SUSPICIOUS REMOTE CONNECTIONS: 1
+TOP PROCESS BY ESTABLISHED CONNECTIONS: -/- (2)
+
+[RUNTIME AND LOGS]
+HIGH CPU PROCESSES: 1
+TOTAL LOG ERRORS: 27
+
+[CLASSIFICATION]
+FINAL CLASSIFICATION: CRITICAL
+
+[COMPARISON]
+Obserwacje systemu: Brak aktywnych podejrzanych polaczen zdalnych, jednak wykryto bledy w logach systemowych oraz niespodziewane porty zewnetrzne (najpewniej z winy symulacji laboratoryjnej), co skutkuje statusem CRITICAL.
