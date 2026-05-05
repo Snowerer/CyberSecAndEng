@@ -1,0 +1,127 @@
+=============================================================
+RAPORT - LABORATORIUM 6: Secure Telemetry Channel
+=============================================================
+
+### Task 1: Running the Insecure Telemetry Channel
+1. Example telemetry messages:
+[SENT] SAT_ID=sat-001;TIMESTAMP=2026-04-28T12:04:13+02:00;VALUE=55
+[SENT] SAT_ID=sat-001;TIMESTAMP=2026-04-28T12:04:15+02:00;VALUE=90
+[SENT] SAT_ID=sat-001;TIMESTAMP=2026-04-28T12:04:17+02:00;VALUE=56
+
+
+[RECEIVED 2026-04-28T12:04:13+02:00] SAT_ID=sat-001;TIMESTAMP=2026-04-28T12:04:13+02>
+[RECEIVED 2026-04-28T12:04:15+02:00] SAT_ID=sat-001;TIMESTAMP=2026-04-28T12:04:15+02>
+[RECEIVED 2026-04-28T12:04:17+02:00] SAT_ID=sat-001;TIMESTAMP=2026-04-28T12:04:17+02>
+
+
+2. Satellite identity field: SAT_ID
+3. Time field: TIMESTAMP
+4. Measurement value field: VALUE
+5. What information the ground segment receives: Stacja naziemna otrzymuje identyfikator nadającego satelity, dokładny czas pomiaru oraz odczytaną wartość liczbową (pomiar).
+
+### Task 2: Observing and Intercepting Insecure Telemetry
+1. Command used to observe the traffic: 
+sudo tcpdump -i lo -A tcp port 5000
+
+2. Fragment of observed telemetry:
+student@student-CZR-BUSINESS-1150:~/orion-system_cybersec/reports$ sudo tcpdump -i lo -A tcp port 5000
+[sudo] password for student:            
+tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
+listening on lo, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+12:07:06.899615 IP localhost.58650 > localhost.5000: Flags [S], seq 650601394, win 65495, options [mss 65495,sackOK,TS val 383076106 ecr 0,nop,wscale 10], length 0
+E..<..@.@.w,............&.c..........0.........
+..G
+.......
+
+12:07:06.899647 IP localhost.5000 > localhost.58650: Flags [S.], seq 759531252, ack 650601395, win 65483, options [mss 65495,sackOK,TS val 383076106 ecr 383076106,nop,wscale 10], length 0
+E..<..@.@.<.............-E..&.c......0.........
+..G
+..G
+...
+
+12:07:06.899676 IP localhost.58650 > localhost.5000: Flags [.], ack 1, win 64, options [nop,nop,TS val 383076106 ecr 383076106], length 0
+E..4..@.@.w3............&.c.-E.....@.(.....
+..G
+..G
+
+3. Why the telemetry can be read by an observer: 
+Ponieważ dane są przesyłane w sieci jawnym tekstem (plain text), co pozwala każdemu, kto nasłuchuje na danym interfejsie sieciowym, na ich łatwe przechwycenie i odczytanie.
+
+4. Missing security properties: 
+Brak poufności (confidentiality), integralności (integrity) oraz autentyczności (authenticity).
+
+5. Mission risks: 
+Przeciwnik może poznać wrażliwe dane telemetryczne (np. status systemów podtrzymywania życia, usterki, trajektorię), co może ułatwić mu zaplanowanie dalszych ataków.
+
+### Task 3: Injecting a Fake Telemetry Message
+1. Injected messages:
+echo "SAT_ID=sat-001; TIMESTAMP=$(date -Iseconds); VALUE=9999" | nc -q 0 127.0.0.1 5000
+echo "SAT_ID=sat-002; TIMESTAMP=$(date -Iseconds); VALUE=-100" | nc -q 0 127.0.0.1 5000
+
+2. Did the receiver accept them? 
+Tak, odbiornik bez problemu je zaakceptował i zapisał w logach.
+
+3. Why the receiver accepted forged messages: 
+Ponieważ niezabezpieczony kanał nie implementuje weryfikacji tożsamości nadawcy ani integralności wiadomości. Odbiornik przyjmuje każdy ciąg znaków wpadający na odpowiedni port.
+
+4. How fake telemetry could affect mission decisions: 
+Kontrolerzy misji lub zautomatyzowane systemy mogą podjąć katastrofalne w skutkach decyzje (np. przedwczesne odpalenie silników, zignorowanie prawdziwej awarii) na podstawie całkowicie zmyślonych danych.
+
+5. Needed security mechanism: 
+Potrzebny jest mechanizm kryptograficzny zapewniający autentyczność i integralność, taki jak HMAC lub podpisy asymetryczne.
+
+### Task 4: Adding Message Integrity with HMAC
+1. Accepted signed telemetry message:
+[ACCEPTED 2026-04-28T12:25:56+02:00] SAT_ID=sat-001; TIMESTAMP=2026-04-28T12:25:56+02:00; VALUE=4
+
+2. Rejected forged message:
+[REJECTED 2026-04-28T12:25:56+02:00] INVALID SIGNATURE: SAT_ID=sat-001; TIMESTAMP=2026-04-28T12:25:56+02:00; VALUE=9999; SIGNATURE=fake
+3. Why changing the VALUE field invalidates the signature: 
+Algorytm HMAC generuje unikalny skrót na podstawie całej treści wiadomości i klucza. Jeśli zmieni się chociażby jeden znak w polu VALUE, nowo wyliczony na odbiorniku skrót HMAC będzie zupełnie inny niż ten dostarczony w sygnaturze.
+
+4. What HMAC protects against: 
+Chroni przed modyfikacją danych w locie (zapewnia integralność) i próbą podszycia się pod nadawcę bez znajomości współdzielonego klucza (zapewnia autentyczność).
+
+5. What HMAC does not protect against: 
+Nie chroni przed atakami powtórzeniowymi (replay attacks) ani nie zapewnia poufności danych.
+
+6. Why telemetry is still visible in tcpdump: 
+Ponieważ algorytm HMAC dodaje jedynie kryptograficzny podpis (sygnaturę) w celu weryfikacji wiadomości, ale jej nie szyfruje. Podpisana treść nadal lata po sieci jawnym tekstem.
+
+### Task 5: Replay Protection
+1. Accepted message:
+[ACCEPTED 2026-04-28T12:35:43+02:00] SAT_ID=sat-001; TIMESTAMP=2026-04-28T12:34:15+02:00; VALUE=2
+
+2. Rejected replayed message:
+[REJECTED 2026-04-28T12:35:43+02:00] INVALID SIGNATURE
+3. Why HMAC alone is not sufficient: 
+Złośliwy aktor może podsłuchać w pełni autentyczną, podpisaną przez HMAC wiadomość z przeszłości i wysłać ją ponownie w niezmienionej formie. HMAC ją uzna, bo podpis matematycznie wciąż się zgadza.
+
+4. How timestamp prevents replay: 
+Odbiornik śledzi datę i czas (TIMESTAMP) ostatniej poprawnej wiadomości od danego satelity. Jeżeli nadchodzi nowa wiadomość, która ma datę identyczną lub starszą, oznacza to próbę powtórzenia starej ramki danych, więc zostaje ona odrzucona.
+
+5. Limitations of this approach: 
+Wymaga to precyzyjnej i bezwzględnej synchronizacji zegarów na satelicie i na Ziemi. Jeśli zegar satelity z jakiegoś powodu się cofnie, odbiornik może zablokować wszystkie jego poprawne wiadomości.
+
+### Final Reflection
+1. What was possible in the insecure telemetry channel? 
+Podglądanie całej komunikacji, wstrzykiwanie dowolnych wartości (spoofing) oraz modyfikacja danych w locie.
+
+2. Which attacks were blocked by HMAC? 
+Wstrzykiwanie zmyślonych i niesygnowanych danych oraz modyfikowanie przesyłanych wartości w prawdziwych wiadomościach.
+
+3. Which attacks were still possible after adding HMAC? 
+Atak powtórzeniowy (replay attack), a także podglądanie danych telemetrycznych w formie jawnej (brak szyfrowania).
+
+4. Why was replay protection needed as a separate mechanism? 
+Ponieważ HMAC operuje wyłącznie na samej treści bieżącej wiadomości i nie "pamięta" jej kontekstu historycznego.
+
+5. Why does this laboratory still not provide confidentiality? 
+Bo zastosowaliśmy tylko HMAC i mechanizm TIMESTAMP, by zapewnić autentyczność i świeżość danych. Do poufności wymagane jest dodatkowe zastosowanie szyfrowania (np. AES), by zablokować możliwość czytania w tcpdump.
+
+6. What additional protections would be needed for the command channel? 
+Kanał dowodzenia, ze względu na swój krytyczny charakter, wymaga absolutnie szyfrowania (poufności), aby przeciwnik nie mógł domyślić się logiki działania statku na podstawie wydawanych mu komend, np. poprzez TLS czy szyfrowanie payloadu algorytmami symetrycznymi.
+
+### Link to Pull Request / Merge Request
+
+https://github.com/Snowerer/CyberSecAndEng/pull/5

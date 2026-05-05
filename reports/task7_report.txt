@@ -1,0 +1,5 @@
+DYNAMIC LOG REPORT
+Total entries: 440
+INFO: 349
+WARN: 64
+ERROR: 27

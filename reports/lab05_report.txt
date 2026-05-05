@@ -1,0 +1,151 @@
+====================================================================
+RAPORT Z LABORATORIUM 5: Network Visibility and Exposure Analysis
+Imię i nazwisko: Tadeusz Leszczynski
+https://github.com/Snowerer/CyberSecAndEng/pull/4
+====================================================================
+
+--------------------------------------------------------------------
+ZADANIE 1: Inspecting Network State from the Internal Perspective
+--------------------------------------------------------------------
+Wykonane komendy:
+1. ss -tunp (ogólne informacje o gniazdach TCP/UDP)
+2. ss -tlunp (usługi nasłuchujące)
+3. ss -tnp state established (ustanowione połączenia TCP)
+
+Obserwacje:
+Narzędzie 'ss' pozwala zidentyfikować wewnętrzny stan gniazd sieciowych. Po włączeniu symulacji wyraźnie widać dodatkowe procesy ('nc' - Netcat) nasłuchujące na określonych portach (np. 5000, 9999) oraz nawiązujące połączenia lokalne (127.0.0.1). Gniazda w stanie LISTEN oczekują na połączenia, natomiast te w stanie ESTAB reprezentują aktywną wymianę danych.
+
+--------------------------------------------------------------------
+ZADANIE 2: Inspecting Network State from the External Perspective
+--------------------------------------------------------------------
+Wykonana komenda:
+nmap -n -Pn -sT 127.0.0.1
+
+Obserwacje:
+Zewnętrzne skanowanie hosta ukazuje porty faktycznie wyeksponowane na zewnątrz, co może różnić się od widoku wewnętrznego ze względu na konfigurację zapory sieciowej (firewall) lub bindowanie interfejsów. Widoczne były m.in. porty symulacyjne oraz port 631 (usługa CUPS).
+
+--------------------------------------------------------------------
+ZADANIE 3: External Port Exposure Audit
+--------------------------------------------------------------------
+Wykonana komenda: ./external_port_exposure_audit.sh
+
+Wynik:
+EXPOSED PORT: 631
+EXPOSED PORT: 9999
+TOTAL UNEXPECTED EXPOSED PORTS: 2
+
+Wnioski:
+Skrypt poprawnie zignorował dozwolone porty z białej listy (1, 5000, 6000) i zidentyfikował port usługi drukarki (631) oraz dodatkowy port symulacyjny (9999) jako nieoczekiwane.
+
+--------------------------------------------------------------------
+ZADANIE 4: Listening Service Audit
+--------------------------------------------------------------------
+Wykonana komenda: ./listening_service_audit.sh
+
+Wybrane wyniki (przy włączonej symulacji):
+LISTENING SERVICE: TCP 127.0.0.1:5000 nc 20288
+LISTENING SERVICE: TCP 127.0.0.1:9999 nc 20292
+TOTAL LISTENING SERVICES: 13
+
+Wnioski:
+Zanotowano wyraźną różnicę w zachowaniu systemu po wyłączeniu symulacji – liczba usług nasłuchujących natychmiastowo spadła, a procesy 'nc' przypisane do portów 5000 i 9999 zniknęły z listy z aktywnymi PID-ami.
+
+--------------------------------------------------------------------
+ZADANIE 5: Established Connection Audit
+--------------------------------------------------------------------
+Wykonana komenda: ./established_connection_audit.sh
+
+Wynik:
+ESTABLISHED CONNECTION: 127.0.0.1:51816 -> users:(("nc",pid=20292,fd=4)) nc 20292
+ESTABLISHED CONNECTION: 127.0.0.1:57402 -> users:(("nc",pid=20288,fd=4)) nc 20288
+ESTABLISHED CONNECTION: 127.0.0.1:9999 -> users:(("nc",pid=22509,fd=3)) nc 22509
+ESTABLISHED CONNECTION: 127.0.0.1:5000 -> users:(("nc",pid=20296,fd=3)) nc 20296
+TOTAL ESTABLISHED CONNECTIONS: 8
+
+Wnioski:
+Skrypt skutecznie zidentyfikował 8 aktywnych sesji. Wszystkie zarejestrowane połączenia odbywały się wewnątrz lokalnej pętli zwrotnej (localhost/127.0.0.1).
+
+--------------------------------------------------------------------
+ZADANIE 6: Suspicious Remote Communication
+--------------------------------------------------------------------
+Wykonana komenda: ./suspicious_remote_connection_audit.sh
+
+Wynik:
+NO SUSPICIOUS REMOTE CONNECTIONS DETECTED
+
+Wnioski:
+Brak podejrzanych połączeń jest wynikiem oczekiwanym. Logika detekcji opierała się na klasyfikacji każdego zdalnego adresu różnego od 127.0.0.1 (lub ::1) jako anomalię. W badanym czasie system nie komunikował się na zewnątrz.
+
+--------------------------------------------------------------------
+ZADANIE 7: Network Incident Classification
+--------------------------------------------------------------------
+Wykonana komenda: ./network_incident_classifier.sh
+
+Wynik:
+=== INCIDENT CLASSIFICATION ===
+UNEXPECTED EXPOSED PORTS: ACTIVE
+SUSPICIOUS REMOTE CONNECTIONS: INACTIVE
+HIGH CPU PROCESSES: INACTIVE
+LOG ANOMALIES: ACTIVE
+-------------------------------
+TOTAL ACTIVE INDICATORS: 2
+FINAL CLASSIFICATION: CRITICAL
+
+Wnioski:
+Binarne podejście do klasyfikacji poprawnie ocenia ogólny stan ryzyka. Aktywacja co najmniej dwóch wektorów podejrzanej aktywności (w tym przypadku błędy w logach z Lab 4 oraz nieoczekiwane otwarte porty z symulacji sieci) poprawnie zmienia stan systemu na CRITICAL.
+
+--------------------------------------------------------------------
+ZADANIE 8: Network Monitoring Over Time
+--------------------------------------------------------------------
+Wykonana komenda: ./network_monitor.sh
+
+Zarejestrowany log (przed i po wyłączeniu symulacji):
+2026-04-21 12:39:27 LISTEN=16 ESTAB=12 EXPOSED=2 SUSPICIOUS=0 CLASS=CRITICAL
+(zatrzymanie symulacji)
+2026-04-21 12:40:06 LISTEN=15 ESTAB=12 EXPOSED=2 SUSPICIOUS=0 CLASS=CRITICAL
+
+Wnioski:
+Monitorowanie interwałowe ukazuje dynamikę środowiska sieciowego. Zmiany obciążenia symulacyjnego mają natychmiastowe odzwierciedlenie w kolumnie usług nasłuchujących (spadek z 16 na 15), co dowodzi przydatności ciągłego podglądu parametrów.
+
+--------------------------------------------------------------------
+ZADANIE 9: Network Snapshot
+--------------------------------------------------------------------
+Wykonana komenda: ./network_snapshot.sh
+
+Wynik:
+=== NETWORK SNAPSHOT ===
+TIME: 2026-04-21 12:43:27
+LISTENING SERVICES: 18
+ESTABLISHED CONNECTIONS: 12
+UNEXPECTED EXPOSED PORTS: 2
+SUSPICIOUS REMOTE CONNECTIONS: 0
+TOP PROCESS BY ESTABLISHED CONNECTIONS: -/- (2)
+CLASSIFICATION: CRITICAL
+
+Wnioski:
+Migawka daje błyskawiczny wgląd w dany moment na serwerze. Po wyłączeniu symulacji wartości dla ustanowionych połączeń nie spadły od razu do zera, co obrazuje techniczne zjawisko pozostawania gniazd sieciowych w stanie TIME_WAIT przed ich całkowitym zwolnieniem przez system operacyjny.
+
+--------------------------------------------------------------------
+ZADANIE 10: Full Network Security Report
+--------------------------------------------------------------------
+Wykonana komenda: ./mission_network_security_report.sh
+
+Wnioski:
+Skrypt automatycznie agregujący wyjścia pobocznych modułów skutecznie wygenerował czytelny raport tekstowy w katalogu /reports, łącząc logikę wykrywania sieci z monitoringiem CPU i poszukiwaniem słów "ERROR" w logach historycznych (27 błędów). Zostało to trwale zapisane z odpowiednim timestampem.
+
+--------------------------------------------------------------------
+ZADANIE 11: Scanning the Local Network
+--------------------------------------------------------------------
+Wykonane komendy:
+1. nmap -sn 10.151.2.26/24 (Host discovery)
+2. nmap -n -p- 10.151.2.47 (Service discovery, wybrany host 1)
+3. nmap -n -p- 10.151.2.49 (Service discovery, wybrany host 2)
+
+Obserwacje z Host Discovery:
+Wykryto 19 aktywnych urządzeń w badanej podsieci.
+
+Obserwacje z Service Discovery:
+Na skanowanych hostach oznaczonych końcówkami .47 oraz .49 zwrócony został komunikat: "All 65535 scanned ports on 10.151.2.x are in ignored states. Not shown: 65535 closed tcp ports". 
+
+Wnioski z analizy sieciowej:
+Skanowane maszyny pełnią najprawdopodobniej rolę klasycznych stacji roboczych (workstations), które nie eksponują na zewnątrz żadnych usług. Stanowi to bardzo dobry punkt odniesienia (baseline) dla oceny bezpieczeństwa mojej lokalnej maszyny systemowej. W świetle faktu, iż inni klienci w podsieci posiadają dokładnie 0 otwartych portów, obecność wielu eksponowanych portów na analizowanej maszynie lokalnej natychmiast wyróżnia ją jako serwer i wskazuje konieczność rygorystycznego wdrożenia polityki "Zero Trust" i weryfikacji nieoczekiwanej komunikacji zdalnej.
