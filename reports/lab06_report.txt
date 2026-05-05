@@ -124,3 +124,4 @@ Kanał dowodzenia, ze względu na swój krytyczny charakter, wymaga absolutnie s
 
 ### Link to Pull Request / Merge Request
 
+https://github.com/Snowerer/CyberSecAndEng/pull/5
