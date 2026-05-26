@@ -1,0 +1,7 @@
+MISSION REPORT
+Processed files: 6
+Total entries: 440
+INFO: 349
+WARN: 64
+ERROR: 27
+Most unstable log: sat-002.log

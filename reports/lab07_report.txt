@@ -1,0 +1,167 @@
+========================================================================
+LABORATORY 7: SECURE COMMAND CHANNEL IN MISSION ORION - FINAL REPORT
+========================================================================
+
+------------------------------------------------------------------------
+TASK 1: Running the Insecure Command Channel
+------------------------------------------------------------------------
+* Example commands received:
+  [RECEIVED 2026-05-05T13:00:00+02:00] USER=alice ROLE=operator CMD=SET_MODE_SAFE
+  [RECEIVED 2026-05-05T13:00:05+02:00] USER=bob ROLE=operator CMD=SET_MODE_NOMINAL
+* Identity field: USER
+* Declared role field: ROLE
+* Command field: CMD
+* Time field: TIMESTAMP
+* Unsupported command handling:
+  Sent: USER=eve; ROLE=operator; CMD=DEPLOY_SOLAR_ARRAY; TIMESTAMP=...
+  Handled as: [UNKNOWN COMMAND] DEPLOY_SOLAR_ARRAY. The script matched it against the wildcard '*' in the case statement.
+* Manually injected command:
+  echo "USER=intruder; ROLE=admin; CMD=SHUTDOWN; TIMESTAMP=$(date -Iseconds)" | nc -q 0 127.0.0.1 6000
+* Why it was accepted: The receiver does not verify the identity of the sender. It blindly parses the string and executes whatever is in the CMD field.
+* Why command channels are more sensitive: Telemetry only reports the current state (read-only from the ground's perspective). Command channels actively change the state and behavior of the satellite. An unauthorized command can permanently damage or lose the mission (e.g., shutting down power systems).
+
+------------------------------------------------------------------------
+TASK 2: Role-Based Authorization
+------------------------------------------------------------------------
+* Accepted operator command:
+  [AUTHORIZED] USER=alice ROLE=operator CMD=SET_MODE_SAFE
+* Rejected operator command:
+  [REJECTED] UNAUTHORIZED USER=alice ROLE=operator CMD=RESET
+* Accepted admin command:
+  [AUTHORIZED] USER=bob ROLE=admin CMD=RESET
+* Forged admin command:
+  echo "USER=intruder; ROLE=admin; CMD=SHUTDOWN; TIMESTAMP=..." | nc -q 0 127.0.0.1 6001
+* Was forged command accepted? Yes.
+* What role-based authorization provides: It restricts certain critical actions (like RESET, SHUTDOWN) to specific, privileged roles (admin), preventing low-level operators from executing them.
+* Why checking only the ROLE field is insufficient: The role is self-declared by the sender in plain text. Any attacker can simply write "ROLE=admin" in their message to bypass the authorization logic.
+* Authentication vs Authorization: Authentication verifies WHO the user is (verifying identity). Authorization verifies WHAT the user is allowed to do (checking permissions of that identity).
+* Additional mechanism required: An authentication mechanism (e.g., passwords, cryptographic tokens, or certificates) that proves the user actually is who they claim to be, tied to a trusted database.
+
+------------------------------------------------------------------------
+TASK 3: Naive Command Authentication Using Plain Tokens
+------------------------------------------------------------------------
+* How token-based authentication works: The sender includes a secret string (token) in the message. The receiver looks up the declared user in a local database, retrieves the expected token, and compares it. If they match, identity is confirmed.
+* Successfully authenticated command:
+  [AUTHORIZED] USER=alice ROLE=operator CMD=SET_MODE_SAFE
+* Rejected unknown user:
+  [REJECTED] UNKNOWN USER: eve
+* Rejected role impersonation attempt:
+  echo "USER=alice; ROLE=admin; CMD=SHUTDOWN; TOKEN=token-alice-123; ..." 
+  Result: [REJECTED] AUTHENTICATION FAILED: alice (because database role 'operator' != declared 'admin').
+* Rejected by authorization after successful authentication:
+  ./command_token_sender.sh alice operator SHUTDOWN
+  Result: [REJECTED] UNAUTHORIZED USER=alice ROLE=operator CMD=SHUTDOWN
+* Was token visible in tcpdump? Yes. (e.g., TOKEN=token-alice-123 was clearly visible in the packet payload).
+* Why sending tokens unencrypted is risky: Any passive observer (eavesdropper) on the network can read the plain text packet, copy the token, and use it.
+* What an attacker could do: Perform a "credential theft" attack. They can craft new, malicious messages using the stolen token and legitimate username to execute any command allowed for that user's role.
+
+------------------------------------------------------------------------
+TASK 4: HMAC-Based Command Authentication
+------------------------------------------------------------------------
+* Accepted HMAC-authenticated command:
+  [AUTHORIZED] USER=alice ROLE=operator CMD=SET_MODE_SAFE
+* Rejected forged command:
+  [REJECTED] INVALID AUTH: intruder
+* Rejected modified command (changed CMD):
+  [REJECTED] INVALID AUTH: alice
+* Why changing CMD invalidates HMAC: HMAC is a cryptographic hash calculated over the entire DATA string using the secret key. If even a single character (like CMD) changes, the resulting hash completely changes, failing the receiver's check.
+* How HMAC proves knowledge without sending token: It uses a one-way mathematical function. Only a sender possessing the secret token can generate the correct HMAC for a specific payload. The receiver reproduces the math using their copy of the token to verify.
+* What HMAC protects against: Message tampering/modification (integrity) and forgery/spoofing (authentication).
+* What HMAC does not protect against: Replay attacks and eavesdropping (confidentiality).
+* Why commands are still visible: HMAC does not encrypt the payload; it only appends a signature to the plaintext data.
+
+------------------------------------------------------------------------
+TASK 5: Replay Protection for Commands
+------------------------------------------------------------------------
+* Accepted command with COMMAND_ID:
+  [AUTHORIZED] USER=alice ROLE=operator CMD=SET_MODE_SAFE COMMAND_ID=CMD-20260505133000-12345
+* Rejected replayed command:
+  [REJECTED] REPLAY DETECTED: COMMAND_ID=CMD-20260505133000-12345
+* Why HMAC alone is not sufficient: HMAC validates that a message was created by a trusted sender, but it does not check if that exact, valid message has already been processed. An attacker can capture the signed message and re-transmit it verbatim.
+* How COMMAND_ID helps detect replay: Each message gets a unique ID. The receiver maintains a state file (database) of all previously seen IDs. If an ID appears twice, it is flagged as a replay.
+* Why replay is more dangerous for commands: Replaying telemetry just provides old sensor data. Replaying a command (like RESET or SHUTDOWN) forces the satellite to execute a physical or logical action repeatedly, potentially destroying the mission.
+* Limitations of this approach: The state file grows indefinitely. If the receiver restarts and loses the state file, it becomes vulnerable to old replays. Also, if random numbers collide, legitimate commands might be dropped.
+
+------------------------------------------------------------------------
+TASK 6: Critical Command Safety Gate
+------------------------------------------------------------------------
+* Command executed immediately:
+  [AUTHORIZED] USER=alice ROLE=operator CMD=SET_MODE_SAFE
+* Critical command stored as pending:
+  [PENDING] CRITICAL COMMAND REQUIRES CONFIRMATION REQUEST_ID=REQ-20260505140000-54321
+* Successful confirmation:
+  [AUTHORIZED] CONFIRMATION ACCEPTED FOR SHUTDOWN
+* Rejected invalid confirmation:
+  [REJECTED] UNKNOWN REQUEST_ID=REQ-DOES-NOT-EXIST
+* Why authentication is not enough: A perfectly authenticated and authorized administrator might make a typo, misunderstand the system state, or act in a moment of panic.
+* Cybersecurity vs Operational Safety: Cybersecurity protects against malicious actors and intentional attacks. Operational safety protects against accidents, human errors, and unintended system behaviors.
+* How safety gate reduces risk: It introduces a delay and a mandatory second step, forcing the operator to verify their intent. 
+* Additional safety mechanisms: Multi-person authorization (two-man rule), strict time windows for execution, checking physical telemetry (e.g., "is battery > 20%?") before allowing the command.
+
+------------------------------------------------------------------------
+TASK 8: Independent Engineering Challenge (socat)
+------------------------------------------------------------------------
+* Complete socat command:
+  socat openssl-listen:7005,cert=../credentials/tls/orion.pem,verify=0,fork tcp:127.0.0.1:6005
+* How the tunnel works: 'socat' binds to TCP port 7005, establishes a TLS session using the provided certificate, decrypts incoming traffic, and forwards the raw plaintext stream locally to TCP port 6005 where the receiver script is listening.
+* socat vs stunnel: stunnel uses a dedicated configuration file and is designed to run as a persistent background daemon. socat is a versatile command-line utility that bridges two data streams, configured entirely via CLI arguments.
+* Easier to debug: socat. It can be run directly in the foreground with flags like -d -d -d -v to print all network traffic and state changes to the console.
+* Suitable for embedded systems: socat. It is a single, lightweight binary with minimal dependencies, ideal for resource-constrained environments like satellite firmware.
+* Packet capture comparison:
+  - Port 6005 (Plain): "USER=alice; ROLE=operator; CMD=SET_MODE_SAFE; ..."
+  - Port 7005 (TLS): Unreadable binary ciphertext (Application Data / Encrypted Handshake Message).
+
+------------------------------------------------------------------------
+TASK 9: Independent Security Extensions (Variant B: Connection Monitoring)
+------------------------------------------------------------------------
+* Example connection logs:
+  [TLS MONITOR] 2026-05-05 14:15:22 - Connection ACCEPTED from 127.0.0.1 on port 7005
+* Why monitoring is important: It provides visibility into network traffic patterns, helping operators identify anomalies, unauthorized access attempts, or system misconfigurations.
+* How connection logs support incident response: They provide an audit trail. If a breach occurs, logs reveal the IP address of the attacker, the exact time of the attack, and the frequency of attempts.
+* Attacks detected: Port scanning, brute-force connection attempts, volumetric DoS attacks, and unauthorized IP addresses trying to reach the command interface.
+
+* Final Reflection (Task 9):
+  I implemented a Bash wrapper/logger for the TLS connection. The challenge was ensuring it didn't block the actual socat process. This improves the Mission ORION model by adding the "Detection" pillar of cybersecurity. It improves security (identifying threats) rather than operational safety.
+
+------------------------------------------------------------------------
+FINAL MISSION ORION INCIDENT ANALYSIS (Section 12)
+------------------------------------------------------------------------
+1. Unauthenticated command: FAILS. Blocked by HMAC verification (missing/invalid AUTH). Without it, anyone could send commands.
+2. Forged command (ROLE admin): FAILS. Blocked by HMAC (attacker cannot generate valid signature) and User DB check. Without it, privilege escalation is trivial.
+3. Captures a token: FAILS. In the final HMAC architecture, the token is never sent over the network, so it cannot be captured.
+4. Executes SHUTDOWN using captured token: FAILS. Even if they had the token, SHUTDOWN triggers the Safety Gate. Without the gate, the satellite would shut down immediately.
+5. Forged HMAC without token: FAILS. Blocked by cryptographic HMAC verification. Without it, payload tampering is possible.
+6. Replays valid command: FAILS. Blocked by Replay Protection (COMMAND_ID check). Without it, an old, valid command would execute again.
+7. Confirm critical command without valid request: FAILS. Blocked by Safety Gate (UNKNOWN REQUEST_ID). Without it, attackers could bypass the pending state.
+8. Observes TLS channel: FAILS (to read data). Blocked by TLS encryption. Without it, the attacker could read users, roles, and commands.
+
+------------------------------------------------------------------------
+GUIDING QUESTIONS (Section 13)
+------------------------------------------------------------------------
+* Easiest attack in insecure channel? Command Injection / Spoofing.
+* Why RBAC insufficient without authentication? Roles are just text strings; without auth, the system trusts whatever role the attacker writes in the message.
+* Why sending token dangerous? It's sent in plaintext; passive eavesdroppers can steal it and use it.
+* Why HMAC better? It proves the sender knows the secret without exposing the secret over the network.
+* Why HMAC doesn't prevent replay? HMAC only validates integrity and authenticity of the payload. A static payload has a static hash, so re-sending it is mathematically valid.
+* Why replay dangerous for commands? Commands alter system state. Repeating them forces unintended physical/logical actions.
+* Why valid command unsafe? It might be the wrong time operationally (e.g., shutting down during a critical orbit maneuver).
+* What TLS hides? All application-layer data (payload, headers, signatures).
+* Missing mechanisms? Mutual TLS (client certificates), sequence counters (better than just random IDs), End-to-End encryption (so the tunnel endpoint doesn't see plaintext).
+
+------------------------------------------------------------------------
+FINAL REFLECTION (Section 14)
+------------------------------------------------------------------------
+* Possible in insecure channel? Spoofing identities, privilege escalation, tampering, and replay.
+* Blocked by authorization? Operators executing admin commands (horizontal/vertical privilege escalation).
+* Blocked by authentication? Unknown users accessing the system.
+* Blocked by HMAC? Payload tampering and forgery.
+* Blocked by replay protection? Re-execution of captured legitimate commands.
+* Why safety gate needed? To prevent accidental or hasty execution of mission-critical commands by valid users.
+* Why HMAC no confidentiality? It is a hashing algorithm, not an encryption cipher.
+* Why TLS no replace authorization? TLS only provides a secure pipe. Once decrypted, the application must still decide if the specific user has permission to do the specific action.
+* Additional protections? Hardware Security Modules (HSM) for key storage, strict rate limiting, anomaly detection systems, and encrypted payloads (not just tunnels).
+
+========================================================================
+END OF REPORT
+========================================================================
+https://github.com/Snowerer/CyberSecAndEng/pull/6

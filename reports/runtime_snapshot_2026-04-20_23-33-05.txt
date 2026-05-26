@@ -1,0 +1,25 @@
+Runtime Security Snapshot
+========
+Date and time: 2026-04-20 23:33:05
+Total active processes: 33
+Top CPU process: PID=4350 PROC=yes CPU=99.9%
+Unauthorized processes: 23
+Total ERROR entries across all logs: 27
+Incident classification: CRITICAL
+Classification summary: at least two suspicious indicators were observed simultaneously
+
+Thresholds:
+- CPU threshold: 50%
+- ERROR threshold per log: 10
+
+Triggered indicators:
+- high CPU: top process yes (PID=4350) uses 99.9% > threshold 50%
+- unauthorized processes detected: 23
+- log anomaly: at least one mission log exceeds ERROR threshold 10
+
+Log summary:
+sat-001.log: 9 ERROR entriessat-002.log: 14 ERROR entriessat-003.log: 0 ERROR entriessat-004-backup.log: 1 ERROR entriessat-004.log: 1 ERROR entriessat-005.log: 2 ERROR entries
+Most unstable log: sat-002.log (14 ERROR entries)
+
+Unauthorized process details:
+PID=2 PROC=init-systemd(UbPID=58 PROC=systemd-journalPID=107 PROC=systemd-udevdPID=148 PROC=systemd-resolvePID=150 PROC=systemd-timesynPID=169 PROC=cronPID=170 PROC=dbus-daemonPID=177 PROC=systemd-logindPID=181 PROC=rsyslogdPID=184 PROC=agettyPID=203 PROC=agettyPID=208 PROC=unattended-upgrPID=280 PROC=SessionLeaderPID=282 PROC=Relay(286)PID=288 PROC=loginPID=327 PROC=(sd-pam)PID=4350 PROC=yesPID=11949 PROC=runtime_monitorPID=13174 PROC=(udev-worker)PID=13175 PROC=(udev-worker)PID=13177 PROC=security_state_PID=13178 PROC=runtime_snapshoPID=13186 PROC=ps

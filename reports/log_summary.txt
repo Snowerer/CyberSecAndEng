@@ -1,0 +1,6 @@
+ORION LOG SUMMARY
+Total log entries: 20
+INFO events: 10
+WARN events: 6
+ERROR events: 4
+Less stable satellite: sat-002
