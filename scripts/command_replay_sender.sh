@@ -1,50 +1,56 @@
 #!/bin/bash
+USER_NAME=$1
+ROLE=$2
+COMMAND=$3
+TRACE_ID=$(openssl rand -hex 16)
+SPAN_ID=$(openssl rand -hex 8)
+NOW=$(date +%s%N)
+END=$((NOW+5000000))
 
-HOST="127.0.0.1"
-PORT="${PORT:-6004}"
+echo "================================="
+echo "MISSION ORION COMMAND EXECUTION"
+echo "================================="
+echo "Operator: $USER_NAME"
+echo "Role: $ROLE"
+echo "Command: $COMMAND"
+echo ""
+echo "Sending telemetry..."
 
-USER_NAME="$1"
-ROLE="$2"
-CMD="$3"
+curl -X POST http://localhost:4318/v1/traces \
+-H "Content-Type: application/json" \
+-d "{
+  \"resourceSpans\": [
+    {
+      \"resource\": {
+        \"attributes\": [
+          {
+            \"key\": \"service.name\",
+            \"value\": {\"stringValue\": \"mission-orion\"}
+          }
+        ]
+      },
+      \"scopeSpans\": [
+        {
+          \"spans\": [
+            {
+              \"traceId\": \"$TRACE_ID\",
+              \"spanId\": \"$SPAN_ID\",
+              \"name\": \"$COMMAND\",
+              \"kind\": 1,
+              \"startTimeUnixNano\": \"$NOW\",
+              \"endTimeUnixNano\": \"$END\",
+              \"attributes\": [
+                {\"key\": \"operator.name\", \"value\": {\"stringValue\": \"$USER_NAME\"}},
+                {\"key\": \"operator.role\", \"value\": {\"stringValue\": \"$ROLE\"}}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}"
 
-if [ -z "$USER_NAME" ] || [ -z "$ROLE" ] || [ -z "$CMD" ]; then
-    echo "Usage: $0 <user> <role> <command>"
-    echo "Example: $0 alice operator SET_MODE_SAFE"
-    echo ""
-    echo "Optional: PORT=6004 $0 alice operator SET_MODE_SAFE"
-    exit 1
-fi
-
-case "$USER_NAME" in
-    alice)
-        TOKEN="token-alice-123"
-        ;;
-    bob)
-        TOKEN="token-bob-999"
-        ;;
-    *)
-        TOKEN="unknown"
-        ;;
-esac
-
-TS=$(date -Iseconds)
-
-# Generowanie unikalnego identyfikatora komendy
-COMMAND_ID="CMD-$(date +%Y%m%d%H%M%S)-$RANDOM"
-
-# Konstrukcja danych uwzględniająca COMMAND_ID
-DATA="USER=$USER_NAME; ROLE=$ROLE; CMD=$CMD; COMMAND_ID=$COMMAND_ID; TIMESTAMP=$TS"
-
-# Obliczenie HMAC dla pełnego łańcucha
-AUTH=$(printf "%s" "$DATA" | openssl dgst -sha256 -hmac "$TOKEN" | cut -d' ' -f2)
-
-# Złożenie wiadomości
-MESSAGE="$DATA; AUTH=$AUTH"
-
-echo "[SENDING] $MESSAGE"
-
-if nc -h 2>&1 | grep -q -- "-q"; then
-    echo "$MESSAGE" | nc -q 0 "$HOST" "$PORT"
-else
-    echo "$MESSAGE" | nc -N "$HOST" "$PORT"
-fi
+echo ""
+echo "Trace sent."
+echo "================================="

@@ -1,0 +1,71 @@
+========================================================================
+LABORATORY 8 REPORT: MISSION OBSERVABILITY AND RUNTIME SECURITY
+Course: Cybersecurity and Systems Engineering for Orbital Systems
+University: AGH University of Krakow
+Student: Tadeusz Leszczynski
+========================================================================
+
+1. SUMMARY OF PERFORMED INVESTIGATIONS
+--------------------------------------
+During the laboratory, a complete distributed observability stack for Mission ORION 
+was successfully deployed using Docker containers[cite: 2, 23, 109]. The platform consists of Grafana 
+(visual analysis), Prometheus (metrics collection), Loki (centralized logs), 
+Promtail (log forwarding), Tempo (distributed tracing), and an OpenTelemetry Collector 
+acting as a central telemetry router[cite: 24, 25, 26, 27, 28]. Persistent mission components (telemetry-service 
+and command-service) were containerized and monitored in real-time[cite: 1339, 1340].
+
+2. EXPLANATIONS OF DETECTED INCIDENTS
+-------------------------------------
+- Incident 2 (Unauthorized Administrative Commands): 
+  Using Grafana Loki and the LogQL query `{job="docker"} |= "intruder"`, a malicious 
+  command injection attack was detected[cite: 1565, 1614]. An unauthorized user ("intruder") attempts to 
+  abuse the mission command interface by repeatedly injecting dangerous administrative 
+  shutdown commands ("CMD=SHUTDOWN") with an administrative role[cite: 1593, 1595, 1598]. Centralized logging 
+  provided immediate forensic visibility to reconstruct the attack timeline, identify 
+  the source, and gauge the frequency of the malicious behavior[cite: 1650, 1661].
+
+3. ANSWERS TO THE FINAL QUESTIONS
+---------------------------------
+Q1: Why is observability different from simple logging?
+A1: Logging is just the passive production of text entries by individual applications[cite: 52, 53]. 
+    Observability is a holistic approach that integrates three pillars (metrics, logs, 
+    and traces) to understand the internal state of an entire distributed system based 
+    on its external outputs, allowing proactive anomaly detection and root-cause analysis[cite: 22, 38, 39].
+
+Q2: Why are metrics important in mission operations?
+A2: Metrics provide real-time numerical measurements (such as CPU, memory usage, and 
+    telemetry throughput)[cite: 42, 43, 44]. They provide rapid answers to high-level systemic questions 
+    like "Is the service healthy?" or "Is the system currently overloaded?"[cite: 44, 45, 46].
+
+Q3: Why are logs alone insufficient?
+A3: Logs tell us *what* happened inside a specific service, but they lack systemic 
+    context[cite: 58, 59]. In distributed systems, logs are isolated events that cannot easily show 
+    how a failure propagates across multiple services or where latency bottlenecks occur[cite: 15, 825, 826].
+
+Q4: What information do traces provide?
+A4: Distributed traces describe full request execution paths and operational workflows 
+    across multiple microservices[cite: 66, 67, 68]. They reveal which services participated in a request, 
+    the precise duration of each step, and exactly where delays or failures happened[cite: 70, 71, 72, 73].
+
+Q5: What is a span?
+A5: A span is the fundamental building block of a distributed trace[cite: 1201, 1202]. It represents 
+    a single isolated unit of work or contiguous segment of execution time within a 
+    workflow, containing metadata like names, timestamps, and custom attributes[cite: 1202, 1203, 1206].
+
+Q6: How can OpenTelemetry correlate logs, metrics, and traces?
+A6: OpenTelemetry injects unified metadata contexts (such as Trace ID and Span ID) 
+    into all outgoing telemetry streams[cite: 1191, 1192]. This shared context enables monitoring platforms 
+    to seamlessly hyperlink a metric spike to its corresponding execution trace and 
+    the exact log messages generated during that timeframe[cite: 1548, 1999].
+
+Q7: How can observability help detect cyberattacks?
+A7: By tracking behavioral baselines, observability catches anomalies like unauthorized 
+    administrative roles in logs, resource spikes from cryptominers, or unexpected trace 
+    paths indicating remote code execution or credential abuse[cite: 22, 1534, 1536, 1638].
+
+Q8: Why is incident correlation important in distributed systems?
+A8: In microservice architectures, an error in one service is often caused by a failure 
+    in another[cite: 15]. Correlating logs, metrics, and traces allows operators to separate 
+    symptoms from root causes, preventing alert fatigue and minimizing mission downtime[cite: 1545, 1548, 2001].
+
+
